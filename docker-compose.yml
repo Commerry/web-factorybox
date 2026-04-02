@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: factorybox_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: factorybox
+      POSTGRES_USER: factorybox
+      POSTGRES_PASSWORD: factorybox_secret
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - factorybox_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U factorybox"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mqtt:
+    image: eclipse-mosquitto:2
+    container_name: factorybox_mqtt
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./docker/mosquitto/config:/mosquitto/config
+      - ./docker/mosquitto/data:/mosquitto/data
+      - ./docker/mosquitto/log:/mosquitto/log
+    networks:
+      - factorybox_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: factorybox_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    networks:
+      - factorybox_network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  factorybox_network:
+    driver: bridge

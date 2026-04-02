@@ -1,0 +1,91 @@
+<script setup lang="ts">
+import { onMounted, computed } from 'vue'
+import { RouterLink } from 'vue-router'
+import { Plus, Cpu, Search } from 'lucide-vue-next'
+import { ref } from 'vue'
+import DashboardLayout from '@/layouts/DashboardLayout.vue'
+import { useDeviceStore } from '@/stores/device.store'
+import DeviceCard from '@/components/dashboard/DeviceCard.vue'
+import AppButton from '@/components/common/AppButton.vue'
+import AppLoader from '@/components/common/AppLoader.vue'
+import AppInput from '@/components/common/AppInput.vue'
+
+defineOptions({ layout: DashboardLayout })
+
+const deviceStore = useDeviceStore()
+const search = ref('')
+
+onMounted(() => deviceStore.fetchDevices())
+
+const filtered = computed(() => {
+  if (!search.value) return deviceStore.devices
+  const q = search.value.toLowerCase()
+  return deviceStore.devices.filter(
+    (d) =>
+      d.name.toLowerCase().includes(q) ||
+      d.location?.toLowerCase().includes(q) ||
+      d.type.toLowerCase().includes(q)
+  )
+})
+</script>
+
+<template>
+  <div class="p-6 space-y-5">
+    <!-- Header -->
+    <div class="flex items-center justify-between gap-4 flex-wrap">
+      <div>
+        <h1 class="text-xl font-bold text-text">My Devices</h1>
+        <p class="text-sm text-text-secondary mt-0.5">
+          {{ deviceStore.totalDevices }} device{{ deviceStore.totalDevices !== 1 ? 's' : '' }}
+        </p>
+      </div>
+      <RouterLink to="/devices/add">
+        <AppButton size="sm">
+          <Plus :size="15" />
+          Add Device
+        </AppButton>
+      </RouterLink>
+    </div>
+
+    <!-- Search -->
+    <div class="max-w-sm">
+      <AppInput
+        v-model="search"
+        placeholder="Search devices..."
+        prefix="🔍"
+      />
+    </div>
+
+    <!-- Loading -->
+    <div v-if="deviceStore.isLoading" class="flex justify-center py-16">
+      <AppLoader size="lg" class="text-primary" />
+    </div>
+
+    <!-- Device Grid -->
+    <div
+      v-else-if="filtered.length"
+      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
+    >
+      <DeviceCard v-for="device in filtered" :key="device.id" :device="device" />
+    </div>
+
+    <!-- Empty search -->
+    <div v-else-if="search && deviceStore.devices.length" class="text-center py-12">
+      <p class="text-text-secondary">No devices match <strong>"{{ search }}"</strong></p>
+    </div>
+
+    <!-- Empty state -->
+    <div v-else class="text-center py-16 border border-dashed border-default rounded-xl">
+      <div class="w-14 h-14 rounded-2xl bg-surface-hover flex items-center justify-center mx-auto mb-4">
+        <Cpu :size="24" class="text-text-muted" />
+      </div>
+      <h3 class="text-base font-semibold text-text mb-1">No devices yet</h3>
+      <p class="text-sm text-text-secondary mb-5">Connect your first ESP32 device</p>
+      <RouterLink to="/devices/add">
+        <AppButton size="sm">
+          <Plus :size="15" /> Add Device
+        </AppButton>
+      </RouterLink>
+    </div>
+  </div>
+</template>

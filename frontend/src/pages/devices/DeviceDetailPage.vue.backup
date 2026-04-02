@@ -1,0 +1,304 @@
+<script setup lang="ts">
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  ArrowLeft, Cpu, MapPin, Clock, Wifi, WifiOff, AlertCircle,
+  RefreshCw, Key, Trash2, Copy, Check, Info
+} from 'lucide-vue-next'
+import DashboardLayout from '@/layouts/DashboardLayout.vue'
+import { useDeviceStore } from '@/stores/device.store'
+import { useWebSocket } from '@/composables/useWebSocket'
+import { useToast } from '@/composables/useToast'
+import { deviceApi } from '@/api/device.api'
+import { dataApi } from '@/api/data.api'
+import type { Device, SensorData } from '@/types'
+import AppCard from '@/components/common/AppCard.vue'
+import AppBadge from '@/components/common/AppBadge.vue'
+import AppButton from '@/components/common/AppButton.vue'
+import AppLoader from '@/components/common/AppLoader.vue'
+import AppModal from '@/components/common/AppModal.vue'
+import SensorValue from '@/components/dashboard/SensorValue.vue'
+import LineChart from '@/components/charts/LineChart.vue'
+import GaugeChart from '@/components/charts/GaugeChart.vue'
+import { formatDistanceToNow, format } from 'date-fns'
+
+defineOptions({ layout: DashboardLayout })
+
+const route = useRoute()
+const router = useRouter()
+const deviceStore = useDeviceStore()
+const toast = useToast()
+const { subscribeDevice, unsubscribeDevice } = useWebSocket()
+
+const deviceId = computed(() => route.params.id as string)
+const device = ref<Device | null>(null)
+const historyData = ref<Record<string, SensorData[]>>({})
+const selectedSensor = ref('')
+const isLoading = ref(true)
+const showDeleteModal = ref(false)
+const showApiKeyModal = ref(false)
+const copiedField = ref('')
+const regeneratingKey = ref(false)
+const deleting = ref(false)
+
+const liveSensors = computed(() => deviceStore.getLiveSensors(deviceId.value))
+
+const displaySensors = computed(() => {
+  if (liveSensors.value.length) return liveSensors.value
+  return device.value?.sensorData?.slice(0, 8).reduce((acc, s) => {
+    if (!acc.find((x) => x.type === s.sensorType)) {
+      acc.push({ type: s.sensorType, value: s.value, unit: s.unit ?? undefined })
+    }
+    return acc
+  }, [] as { type: string; value: number; unit?: string }[]) ?? []
+})
+
+const selectedHistory = computed(() => historyData.value[selectedSensor.value] ?? [])
+
+const statusVariant = computed(() => {
+  switch (device.value?.status) {
+    case 'ONLINE': return 'success'
+    case 'ERROR': return 'error'
+    default: return 'default'
+  }
+})
+
+async function load() {
+  isLoading.value = true
+  try {
+    device.value = await deviceStore.fetchDevice(deviceId.value)
+    if (!device.value) { router.push('/devices'); return }
+
+    // Load history for all sensor types
+    const { data } = await dataApi.getHistory(deviceId.value, { limit: 200 })
+    if (data.success && data.data) {
+      const grouped: Record<string, SensorData[]> = {}
+      for (const row of data.data.data) {
+        if (!grouped[row.sensorType]) grouped[row.sensorType] = []
+        grouped[row.sensorType].push(row)
+      }
+      historyData.value = grouped
+      if (!selectedSensor.value && Object.keys(grouped).length) {
+        selectedSensor.value = Object.keys(grouped)[0]
+      }
+    }
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function regenerateApiKey() {
+  regeneratingKey.value = true
+  try {
+    const { data } = await deviceApi.regenerateApiKey(deviceId.value)
+    if (device.value && data.success && data.data) {
+      device.value.apiKey = data.data.apiKey
+      toast.success('API key regenerated', 'Update your device firmware with the new key')
+    }
+  } catch {
+    toast.error('Failed to regenerate key')
+  } finally {
+    regeneratingKey.value = false
+  }
+}
+
+async function deleteDevice() {
+  deleting.value = true
+  try {
+    await deviceStore.deleteDevice(deviceId.value)
+    toast.success('Device deleted')
+    router.push('/devices')
+  } catch {
+    toast.error('Failed to delete device')
+    deleting.value = false
+    showDeleteModal.value = false
+  }
+}
+
+async function copy(text: string, field: string) {
+  await navigator.clipboard.writeText(text)
+  copiedField.value = field
+  setTimeout(() => { copiedField.value = '' }, 2000)
+}
+
+onMounted(() => {
+  load()
+  subscribeDevice(deviceId.value)
+})
+
+onUnmounted(() => {
+  unsubscribeDevice(deviceId.value)
+})
+</script>
+
+<template>
+  <div class="p-6 space-y-6">
+    <!-- Back -->
+    <button @click="router.push('/devices')" class="flex items-center gap-1.5 text-sm text-text-secondary hover:text-text transition-colors">
+      <ArrowLeft :size="16" />
+      Back to devices
+    </button>
+
+    <div v-if="isLoading" class="flex justify-center py-16">
+      <AppLoader size="lg" class="text-primary" />
+    </div>
+
+    <template v-else-if="device">
+      <!-- Device header -->
+      <div class="flex items-start justify-between gap-4 flex-wrap">
+        <div class="flex items-start gap-3">
+          <div :class="['w-12 h-12 rounded-xl flex items-center justify-center shrink-0', device.status === 'ONLINE' ? 'bg-success-bg text-success' : 'bg-surface-active text-text-muted']">
+            <Cpu :size="22" />
+          </div>
+          <div>
+            <h1 class="text-xl font-bold text-text">{{ device.name }}</h1>
+            <div class="flex items-center gap-2 mt-1 flex-wrap">
+              <AppBadge :variant="statusVariant" :dot="true">{{ device.status }}</AppBadge>
+              <span v-if="device.type" class="text-xs text-text-muted">{{ device.type }}</span>
+              <span v-if="device.location" class="flex items-center gap-1 text-xs text-text-muted">
+                <MapPin :size="11" />{{ device.location }}
+              </span>
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <AppButton variant="secondary" size="sm" @click="load()">
+            <RefreshCw :size="14" />Refresh
+          </AppButton>
+          <AppButton variant="danger" size="sm" @click="showDeleteModal = true">
+            <Trash2 :size="14" />Delete
+          </AppButton>
+        </div>
+      </div>
+
+      <!-- Sensor live values -->
+      <div>
+        <h2 class="text-sm font-semibold text-text-secondary uppercase tracking-wide mb-3">Live Readings</h2>
+        <div v-if="displaySensors.length" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
+          <AppCard
+            v-for="sensor in displaySensors"
+            :key="sensor.type"
+            :padding="false"
+            class="p-3"
+          >
+            <SensorValue :type="sensor.type" :value="sensor.value" :unit="sensor.unit" />
+          </AppCard>
+        </div>
+        <div v-else class="text-sm text-text-muted">No sensor data received yet</div>
+      </div>
+
+      <!-- History chart -->
+      <AppCard v-if="Object.keys(historyData).length">
+        <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+          <h2 class="text-sm font-semibold text-text">Historical Data</h2>
+          <div class="flex gap-2 flex-wrap">
+            <button
+              v-for="sensor in Object.keys(historyData)"
+              :key="sensor"
+              :class="[
+                'px-3 py-1 rounded-lg text-xs font-medium border transition-colors',
+                selectedSensor === sensor
+                  ? 'bg-primary text-white border-transparent'
+                  : 'border-default text-text-secondary hover:text-text hover:border-primary/50'
+              ]"
+              @click="selectedSensor = sensor"
+            >
+              {{ sensor }}
+            </button>
+          </div>
+        </div>
+        <LineChart
+          v-if="selectedHistory.length"
+          :data="selectedHistory"
+          :sensorType="selectedSensor"
+          :title="selectedSensor"
+          :height="260"
+        />
+        <p v-else class="text-sm text-text-muted text-center py-8">No history for {{ selectedSensor }}</p>
+      </AppCard>
+
+      <!-- Device info -->
+      <AppCard>
+        <h2 class="text-sm font-semibold text-text-secondary uppercase tracking-wide mb-4">Device Info</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Device ID -->
+          <div>
+            <p class="text-xs text-text-muted mb-1">Device ID</p>
+            <div class="flex items-center gap-2">
+              <code class="text-sm font-mono text-text bg-bg-secondary px-2.5 py-1.5 rounded-lg flex-1 truncate">{{ device.deviceId }}</code>
+              <button @click="copy(device.deviceId, 'deviceId')" class="p-1.5 rounded text-text-muted hover:text-text">
+                <Check v-if="copiedField === 'deviceId'" :size="14" class="text-success" />
+                <Copy v-else :size="14" />
+              </button>
+            </div>
+          </div>
+
+          <!-- API Key -->
+          <div>
+            <p class="text-xs text-text-muted mb-1">API Key</p>
+            <div class="flex items-center gap-2">
+              <code class="text-sm font-mono text-text bg-bg-secondary px-2.5 py-1.5 rounded-lg flex-1 truncate">{{ device.apiKey }}</code>
+              <button @click="copy(device.apiKey, 'apiKey')" class="p-1.5 rounded text-text-muted hover:text-text">
+                <Check v-if="copiedField === 'apiKey'" :size="14" class="text-success" />
+                <Copy v-else :size="14" />
+              </button>
+              <AppButton variant="ghost" size="xs" :loading="regeneratingKey" @click="regenerateApiKey">
+                <RefreshCw :size="13" />
+              </AppButton>
+            </div>
+          </div>
+
+          <!-- MQTT Topic -->
+          <div class="md:col-span-2">
+            <p class="text-xs text-text-muted mb-1">MQTT Topic (publish data here)</p>
+            <div class="flex items-center gap-2">
+              <code class="text-sm font-mono text-text bg-bg-secondary px-2.5 py-1.5 rounded-lg flex-1 truncate">{{ device.mqttTopic }}</code>
+              <button @click="copy(device.mqttTopic, 'topic')" class="p-1.5 rounded text-text-muted hover:text-text">
+                <Check v-if="copiedField === 'topic'" :size="14" class="text-success" />
+                <Copy v-else :size="14" />
+              </button>
+            </div>
+          </div>
+
+          <!-- ESP32 firmware payload example -->
+          <div class="md:col-span-2 bg-bg-secondary rounded-xl p-4">
+            <p class="text-xs font-medium text-text-secondary mb-2 flex items-center gap-1.5">
+              <Info :size="13" />
+              ESP32 Payload Format (JSON)
+            </p>
+            <pre class="text-xs font-mono text-text overflow-x-auto whitespace-pre-wrap">{{ JSON.stringify({
+  api_key: device.apiKey,
+  sensors: [
+    { type: "temperature", value: 25.5, unit: "°C" },
+    { type: "humidity", value: 60.2, unit: "%" },
+    { type: "smoke", value: 120, unit: "ppm" }
+  ]
+}, null, 2) }}</pre>
+          </div>
+        </div>
+
+        <!-- Last seen + IP -->
+        <div class="mt-4 pt-4 border-t border-default flex items-center gap-6 flex-wrap text-xs text-text-muted">
+          <span class="flex items-center gap-1.5">
+            <Clock :size="12" />
+            Last seen: {{ device.lastSeenAt ? formatDistanceToNow(new Date(device.lastSeenAt), { addSuffix: true }) : 'Never' }}
+          </span>
+          <span v-if="device.ipAddress">IP: {{ device.ipAddress }}</span>
+          <span v-if="device.firmware">Firmware: {{ device.firmware }}</span>
+        </div>
+      </AppCard>
+    </template>
+
+    <!-- Delete modal -->
+    <AppModal v-if="showDeleteModal" title="Delete Device" @close="showDeleteModal = false">
+      <p class="text-sm text-text-secondary">
+        Are you sure you want to delete <strong class="text-text">{{ device?.name }}</strong>?
+        All sensor data will be permanently removed.
+      </p>
+      <template #footer>
+        <AppButton variant="ghost" @click="showDeleteModal = false">Cancel</AppButton>
+        <AppButton variant="danger" :loading="deleting" @click="deleteDevice">Delete</AppButton>
+      </template>
+    </AppModal>
+  </div>
+</template>

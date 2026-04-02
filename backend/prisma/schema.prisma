@@ -1,0 +1,395 @@
+// This is your Prisma schema file
+// Learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum DeviceStatus {
+  ONLINE
+  OFFLINE
+  ERROR
+  MAINTENANCE
+}
+
+enum LicensePlan {
+  FREE
+  STANDARD
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+enum AlertCondition {
+  GREATER_THAN
+  LESS_THAN
+  EQUAL
+  NOT_EQUAL
+  BETWEEN
+}
+
+enum AlertSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum AlertStatus {
+  ACTIVE
+  PAUSED
+  TRIGGERED
+}
+
+enum NotificationStatus {
+  UNREAD
+  READ
+  ARCHIVED
+}
+
+enum ApiKeyStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+  SUSPENDED
+}
+
+enum ApiKeyPermission {
+  READ_DEVICES
+  WRITE_DEVICES
+  DELETE_DEVICES
+  READ_DATA
+  WRITE_DATA
+  DELETE_DATA
+  MANAGE_ALERTS
+  MANAGE_WEBHOOKS
+  FULL_ACCESS
+}
+
+enum CommandStatus {
+  PENDING
+  SENT
+  DELIVERED
+  FAILED
+  TIMEOUT
+}
+
+enum WebhookEvent {
+  DEVICE_ONLINE
+  DEVICE_OFFLINE
+  DATA_RECEIVED
+  ALERT_TRIGGERED
+  DEVICE_CREATED
+  DEVICE_DELETED
+  THRESHOLD_EXCEEDED
+}
+
+model User {
+  id          String    @id @default(cuid())
+  email       String    @unique
+  password    String
+  name        String
+  role        Role      @default(USER)
+  isVerified  Boolean   @default(false) @map("is_verified")
+  isActive    Boolean   @default(true) @map("is_active")
+  avatar      String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  lastLoginAt DateTime? @map("last_login_at")
+
+  devices            Device[]
+  license            License?
+  emailVerifications EmailVerification[]
+  passwordResets     PasswordReset[]
+  alerts             Alert[]
+  notifications      Notification[]
+  projects           Project[]
+  apiKeys            ApiKey[]
+  webhooks           Webhook[]
+
+  @@map("users")
+}
+
+model EmailVerification {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("email_verifications")
+}
+
+model PasswordReset {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_resets")
+}
+
+model License {
+  id          String      @id @default(cuid())
+  userId      String      @unique @map("user_id")
+  plan        LicensePlan @default(FREE)
+  deviceLimit Int         @default(1) @map("device_limit")
+  historyDays Int         @default(7) @map("history_days")
+  isActive    Boolean     @default(true) @map("is_active")
+  expiresAt   DateTime?   @map("expires_at")
+  notes       String?
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("licenses")
+}
+
+model Device {
+  id          String       @id @default(cuid())
+  userId      String       @map("user_id")
+  projectId   String?      @map("project_id")
+  name        String
+  deviceId    String       @unique @map("device_id")
+  apiKey      String       @unique @map("api_key")
+  type        String       @default("ESP32")
+  description String?
+  location    String?
+  mqttTopic   String       @map("mqtt_topic")
+  status      DeviceStatus @default(OFFLINE)
+  isActive    Boolean      @default(true) @map("is_active")
+  lastSeenAt  DateTime?    @map("last_seen_at")
+  firmware    String?
+  ipAddress   String?      @map("ip_address")
+  metadata    Json?        // Custom fields (MAC address, hardware info, etc.)
+  tags        String[]     @default([]) // For grouping/filtering
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project       Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  sensorData    SensorData[]
+  alerts        Alert[]
+  commands      DeviceCommand[]
+  requestLogs   ApiRequestLog[]
+
+  @@index([userId, projectId])
+  @@index([status, lastSeenAt])
+  @@map("devices")
+}
+
+model SensorData {
+  id         String   @id @default(cuid())
+  deviceId   String   @map("device_id")
+  sensorType String   @map("sensor_type")
+  value      Float
+  unit       String?
+  metadata   Json?
+  timestamp  DateTime @default(now())
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, timestamp])
+  @@index([deviceId, sensorType, timestamp])
+  @@map("sensor_data")
+}
+
+model Alert {
+  id          String         @id @default(cuid())
+  userId      String         @map("user_id")
+  deviceId    String         @map("device_id")
+  name        String
+  description String?
+  sensorType  String         @map("sensor_type")
+  condition   AlertCondition
+  value       Float
+  value2      Float?         @map("value_2") // For BETWEEN condition
+  severity    AlertSeverity  @default(WARNING)
+  status      AlertStatus    @default(ACTIVE)
+  isActive    Boolean        @default(true) @map("is_active")
+  cooldown    Int            @default(300) // Seconds before re-triggering
+  lastTriggeredAt DateTime?  @map("last_triggered_at")
+  triggerCount Int           @default(0) @map("trigger_count")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device        Device         @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  notifications Notification[]
+
+  @@index([deviceId, sensorType, isActive])
+  @@index([userId, isActive])
+  @@map("alerts")
+}
+
+model Notification {
+  id        String             @id @default(cuid())
+  userId    String             @map("user_id")
+  alertId   String?            @map("alert_id")
+  title     String
+  message   String
+  type      AlertSeverity      @default(INFO)
+  status    NotificationStatus @default(UNREAD)
+  metadata  Json?
+  createdAt DateTime           @default(now()) @map("created_at")
+  readAt    DateTime?          @map("read_at")
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  alert Alert? @relation(fields: [alertId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status, createdAt])
+  @@map("notifications")
+}
+
+// ─── Project Management ───────────────────────────────────────────
+
+model Project {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  name        String
+  description String?
+  color       String?  @default("#3B82F6") // For UI theming
+  isActive    Boolean  @default(true) @map("is_active")
+  metadata    Json?    // Custom project settings
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  devices Device[]
+  apiKeys ApiKey[]
+
+  @@index([userId, isActive])
+  @@map("projects")
+}
+
+// ─── Advanced API Key Management ──────────────────────────────────
+
+model ApiKey {
+  id          String       @id @default(cuid())
+  userId      String       @map("user_id")
+  projectId   String?      @map("project_id")
+  name        String       // Friendly name (e.g., "Production ESP32 Fleet")
+  key         String       @unique // The actual API key (encrypted)
+  keyHash     String       @unique @map("key_hash") // SHA-256 hash for lookup
+  status      ApiKeyStatus @default(ACTIVE)
+  permissions ApiKeyPermission[] @default([READ_DEVICES, WRITE_DATA])
+  
+  // Rate Limiting
+  rateLimit   Int          @default(1000) @map("rate_limit") // Requests per hour
+  requestCount Int         @default(0) @map("request_count") // Current hour count
+  rateLimitReset DateTime? @map("rate_limit_reset")
+  
+  // Security
+  ipWhitelist String[]     @default([]) @map("ip_whitelist") // Empty = all IPs allowed
+  allowedOrigins String[]  @default([]) @map("allowed_origins") // CORS origins
+  
+  // Metadata
+  lastUsedAt  DateTime?    @map("last_used_at")
+  lastUsedIp  String?      @map("last_used_ip")
+  expiresAt   DateTime?    @map("expires_at")
+  notes       String?
+  metadata    Json?
+  
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project     Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  requestLogs ApiRequestLog[]
+
+  @@index([userId, status])
+  @@index([projectId, status])
+  @@index([keyHash])
+  @@map("api_keys")
+}
+
+// ─── Device Command Queue ─────────────────────────────────────────
+
+model DeviceCommand {
+  id         String        @id @default(cuid())
+  deviceId   String        @map("device_id")
+  command    String        // Command name (e.g., "restart", "update_config", "ota_update")
+  payload    Json?         // Command parameters
+  status     CommandStatus @default(PENDING)
+  sentAt     DateTime?     @map("sent_at")
+  deliveredAt DateTime?    @map("delivered_at")
+  failedAt   DateTime?     @map("failed_at")
+  response   Json?         // Device response
+  error      String?       // Error message if failed
+  expiresAt  DateTime      @map("expires_at") // Commands expire after X hours
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @updatedAt @map("updated_at")
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, status, createdAt])
+  @@index([status, expiresAt])
+  @@map("device_commands")
+}
+
+// ─── API Request Logging ──────────────────────────────────────────
+
+model ApiRequestLog {
+  id             String   @id @default(cuid())
+  apiKeyId       String?  @map("api_key_id")
+  deviceId       String?  @map("device_id")
+  method         String   // GET, POST, PUT, DELETE
+  endpoint       String   // /api/devices/data
+  ipAddress      String   @map("ip_address")
+  userAgent      String?  @map("user_agent")
+  statusCode     Int      @map("status_code")
+  responseTime   Int      @map("response_time") // milliseconds
+  requestSize    Int?     @map("request_size") // bytes
+  responseSize   Int?     @map("response_size") // bytes
+  errorMessage   String?  @map("error_message")
+  metadata       Json?    // Request headers, query params, etc.
+  timestamp      DateTime @default(now())
+
+  apiKey ApiKey? @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+  device Device? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([apiKeyId, timestamp])
+  @@index([deviceId, timestamp])
+  @@index([ipAddress, timestamp])
+  @@index([timestamp])
+  @@map("api_request_logs")
+}
+
+// ─── Webhook Integration ──────────────────────────────────────────
+
+model Webhook {
+  id          String         @id @default(cuid())
+  userId      String         @map("user_id")
+  name        String
+  url         String         // Webhook endpoint URL
+  events      WebhookEvent[] // Which events trigger this webhook
+  isActive    Boolean        @default(true) @map("is_active")
+  secret      String?        // For HMAC signature verification
+  headers     Json?          // Custom HTTP headers
+  retryCount  Int            @default(3) @map("retry_count")
+  timeout     Int            @default(30000) // milliseconds
+  lastTriggeredAt DateTime?  @map("last_triggered_at")
+  lastStatus  Int?           @map("last_status") // HTTP status code
+  failureCount Int           @default(0) @map("failure_count")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@map("webhooks")
+}

@@ -1,0 +1,16 @@
+{
+  "name": "factorybox-device-simulator",
+  "version": "1.0.0",
+  "description": "IoT Device Simulator for FactoryBox Platform",
+  "main": "simulator.js",
+  "scripts": {
+    "start": "node simulator.js",
+    "start:multi": "node multi-device-simulator.js"
+  },
+  "keywords": ["iot", "mqtt", "simulator", "esp32"],
+  "dependencies": {
+    "mqtt": "^5.3.5",
+    "chalk": "^4.1.2",
+    "dotenv": "^16.4.1"
+  }
+}

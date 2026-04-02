@@ -1,0 +1,604 @@
+<script setup lang="ts">
+import { onMounted, computed, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import { 
+  Plus, Search, Filter, Grid3x3, List, Sparkles, TrendingUp, AlertCircle,
+  Activity, Zap, Clock, Settings, RefreshCw, Download, Tag, BarChart3,
+  Wifi, WifiOff, Power, PlayCircle, PauseCircle, Archive, Star
+} from 'lucide-vue-next'
+import DashboardLayout from '@/layouts/DashboardLayout.vue'
+import { useDeviceStore } from '@/stores/device.store'
+import DynamicDeviceCard from '@/components/dashboard/DynamicDeviceCard.vue'
+import AppButton from '@/components/common/AppButton.vue'
+import AppLoader from '@/components/common/AppLoader.vue'
+
+defineOptions({ layout: DashboardLayout })
+
+const deviceStore = useDeviceStore()
+const search = ref('')
+const viewMode = ref<'grid' | 'list'>('grid')
+const filterStatus = ref<'all' | 'online' | 'offline'>('all')
+const sortBy = ref<'name' | 'status' | 'lastSeen'>('name')
+const selectedDevices = ref<string[]>([])
+const showQuickStats = ref(true)
+
+onMounted(() => deviceStore.fetchDevices())
+
+const filtered = computed(() => {
+  let devices = deviceStore.devices
+
+  // Filter by search
+  if (search.value) {
+    const q = search.value.toLowerCase()
+    devices = devices.filter(
+      (d) =>
+        d.name.toLowerCase().includes(q) ||
+        d.location?.toLowerCase().includes(q) ||
+        d.type.toLowerCase().includes(q)
+    )
+  }
+
+  // Filter by status
+  if (filterStatus.value !== 'all') {
+    devices = devices.filter(d => 
+      filterStatus.value === 'online' ? d.status === 'ONLINE' : d.status !== 'ONLINE'
+    )
+  }
+
+  // Sort
+  devices = [...devices].sort((a, b) => {
+    switch (sortBy.value) {
+      case 'name':
+        return a.name.localeCompare(b.name)
+      case 'status':
+        return a.status.localeCompare(b.status)
+      case 'lastSeen':
+        return new Date(b.lastSeenAt || 0).getTime() - new Date(a.lastSeenAt || 0).getTime()
+      default:
+        return 0
+    }
+  })
+
+  return devices
+})
+
+const onlineDevices = computed(() => filtered.value.filter(d => d.status === 'ONLINE'))
+const offlineDevices = computed(() => filtered.value.filter(d => d.status !== 'ONLINE'))
+const recentlyActive = computed(() => {
+  const fiveMinutesAgo = Date.now() - 5 * 60 * 1000
+  return filtered.value.filter(d => d.lastSeenAt && new Date(d.lastSeenAt).getTime() > fiveMinutesAgo)
+})
+
+const healthScore = computed(() => {
+  if (deviceStore.totalDevices === 0) return 100
+  return Math.round((deviceStore.onlineCount / deviceStore.totalDevices) * 100)
+})
+
+const quickStats = computed(() => [
+  {
+    label: 'Total Devices',
+    value: deviceStore.totalDevices,
+    icon: Activity,
+    color: 'blue',
+    trend: '+2 this week'
+  },
+  {
+    label: 'Online Now',
+    value: deviceStore.onlineCount,
+    icon: Wifi,
+    color: 'green',
+    trend: `${healthScore.value}% uptime`
+  },
+  {
+    label: 'Recently Active',
+    value: recentlyActive.value.length,
+    icon: Clock,
+    color: 'purple',
+    trend: 'Last 5 minutes'
+  },
+  {
+    label: 'Health Score',
+    value: `${healthScore.value}%`,
+    icon: TrendingUp,
+    color: healthScore.value > 80 ? 'green' : healthScore.value > 50 ? 'yellow' : 'red',
+    trend: healthScore.value > 80 ? 'Excellent' : healthScore.value > 50 ? 'Good' : 'Needs attention'
+  }
+])
+
+function toggleDeviceSelection(deviceId: string) {
+  const index = selectedDevices.value.indexOf(deviceId)
+  if (index > -1) {
+    selectedDevices.value.splice(index, 1)
+  } else {
+    selectedDevices.value.push(deviceId)
+  }
+}
+
+function selectAll() {
+  if (selectedDevices.value.length === filtered.value.length) {
+    selectedDevices.value = []
+  } else {
+    selectedDevices.value = filtered.value.map(d => d.id)
+  }
+}
+
+async function bulkAction(action: string) {
+  console.log(`Performing ${action} on devices:`, selectedDevices.value)
+  // TODO: Implement bulk actions
+}
+
+function exportData() {
+  console.log('Exporting device data...')
+  // TODO: Implement export
+}
+</script>
+
+<template>
+  <div class="min-h-screen bg-gradient-to-br from-bg via-bg to-bg/95">
+    <div class="p-4 md:p-6 lg:p-8 max-w-[2000px] mx-auto space-y-6">
+      
+      <!-- Premium Hero Header -->
+      <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary/15 via-primary/5 to-transparent border border-primary/20 backdrop-blur-xl shadow-2xl">
+        <!-- Animated background -->
+        <div class="absolute inset-0">
+          <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(var(--color-primary-rgb),0.15),transparent_50%)]" />
+          <div class="absolute top-0 right-0 w-96 h-96 bg-primary/10 rounded-full blur-3xl animate-pulse" />
+          <div class="absolute bottom-0 left-0 w-72 h-72 bg-primary/5 rounded-full blur-3xl animate-pulse" style="animation-delay: 1s;" />
+        </div>
+
+        <div class="relative p-6 md:p-8 lg:p-10">
+          <div class="flex items-start justify-between gap-6 flex-wrap">
+            <!-- Title section -->
+            <div class="space-y-4">
+              <div class="flex items-center gap-4">
+                <div class="relative">
+                  <div class="absolute inset-0 bg-primary/30 blur-xl animate-pulse" />
+                  <div class="relative w-16 h-16 rounded-3xl bg-gradient-to-br from-primary via-primary to-primary/80 flex items-center justify-center shadow-2xl shadow-primary/30">
+                    <Activity class="w-8 h-8 text-white" strokeWidth={2.5} />
+                  </div>
+                </div>
+                <div>
+                  <h1 class="text-3xl md:text-4xl font-bold bg-gradient-to-r from-text via-text to-text/70 bg-clip-text">
+                    My IoT Devices
+                  </h1>
+                  <p class="text-text-secondary flex items-center gap-2 mt-1.5">
+                    <span class="w-2 h-2 rounded-full bg-primary animate-pulse" />
+                    Real-time monitoring and control
+                  </p>
+                </div>
+              </div>
+              
+              <!-- Device stats badges -->
+              <div class="flex items-center gap-3 flex-wrap">
+                <div class="flex items-center gap-2 px-4 py-2 rounded-full bg-green-500/10 backdrop-blur-sm border border-green-500/20">
+                  <div class="relative flex h-2.5 w-2.5">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75" />
+                    <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500" />
+                  </div>
+                  <span class="text-sm font-bold text-green-600 dark:text-green-400">
+                    {{ onlineDevices.length }} Online
+                  </span>
+                </div>
+                <div v-if="offlineDevices.length" class="flex items-center gap-2 px-4 py-2 rounded-full bg-orange-500/10 backdrop-blur-sm border border-orange-500/20">
+                  <div class="w-2 h-2 rounded-full bg-orange-500" />
+                  <span class="text-sm font-semibold text-orange-600 dark:text-orange-400">
+                    {{ offlineDevices.length }} Offline
+                  </span>
+                </div>
+                <div class="flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 backdrop-blur-sm border border-primary/20">
+                  <BarChart3 :size="14" class="text-primary" />
+                  <span class="text-sm font-semibold text-primary">
+                    {{ healthScore }}% Health
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Quick actions -->
+            <div class="flex items-center gap-3">
+              <button
+                @click="deviceStore.fetchDevices()"
+                :disabled="deviceStore.isLoading"
+                class="p-3 rounded-xl bg-surface/50 backdrop-blur-sm border border-border hover:border-primary/40 hover:bg-surface transition-all duration-300 disabled:opacity-50 group"
+                title="Refresh"
+              >
+                <RefreshCw 
+                  :size="20" 
+                  class="text-text-secondary group-hover:text-primary transition-colors"
+                  :class="{ 'animate-spin': deviceStore.isLoading }"
+                />
+              </button>
+
+              <button
+                @click="exportData"
+                class="hidden md:flex items-center gap-2 px-4 py-3 rounded-xl bg-surface/50 backdrop-blur-sm border border-border hover:border-primary/40 hover:bg-surface transition-all duration-300"
+                title="Export Data"
+              >
+                <Download :size="18" class="text-text-secondary" />
+                <span class="text-sm font-medium text-text">Export</span>
+              </button>
+              
+              <RouterLink to="/devices/add">
+                <button class="group relative overflow-hidden px-6 py-3 rounded-xl bg-gradient-to-r from-primary to-primary/90 text-white font-semibold shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/40 transition-all duration-300 hover:scale-105">
+                  <div class="absolute inset-0 bg-gradient-to-r from-white/0 via-white/20 to-white/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700" />
+                  <span class="relative flex items-center gap-2">
+                    <Plus :size="20" />
+                    Add Device
+                  </span>
+                </button>
+              </RouterLink>
+            </div>
+          </div>
+
+          <!-- Quick stats cards (collapsible) -->
+          <div v-if="showQuickStats" class="mt-8 grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div
+              v-for="stat in quickStats"
+              :key="stat.label"
+              class="group relative overflow-hidden rounded-2xl bg-surface/70 backdrop-blur-sm border border-border hover:border-primary/30 transition-all duration-300 p-5"
+            >
+              <div class="flex items-start justify-between mb-3">
+                <div 
+                  class="w-12 h-12 rounded-xl flex items-center justify-center"
+                  :class="[
+                    stat.color === 'blue' ? 'bg-blue-500/10' :
+                    stat.color === 'green' ? 'bg-green-500/10' :
+                    stat.color === 'purple' ? 'bg-purple-500/10' :
+                    stat.color === 'yellow' ? 'bg-yellow-500/10' :
+                    stat.color === 'red' ? 'bg-red-500/10' : 'bg-primary/10'
+                  ]"
+                >
+                  <component 
+                    :is="stat.icon" 
+                    :size="22" 
+                    :class="[
+                      stat.color === 'blue' ? 'text-blue-500' :
+                      stat.color === 'green' ? 'text-green-500' :
+                      stat.color === 'purple' ? 'text-purple-500' :
+                      stat.color === 'yellow' ? 'text-yellow-500' :
+                      stat.color === 'red' ? 'text-red-500' : 'text-primary'
+                    ]"
+                  />
+                </div>
+                <TrendingUp :size="14" class="text-green-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+              </div>
+              <p class="text-xs font-semibold text-text-secondary uppercase tracking-wider mb-1">
+                {{ stat.label }}
+              </p>
+              <p class="text-2xl font-bold text-text mb-1">{{ stat.value }}</p>
+              <p class="text-xs text-text-muted">{{ stat.trend }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Advanced Filters & Controls -->
+      <div class="space-y-4">
+        <!-- Search & Filter Row -->
+        <div class="flex items-center gap-4 flex-wrap">
+          <!-- Premium Search -->
+          <div class="flex-1 min-w-[280px] max-w-xl relative">
+            <div class="relative group">
+              <div class="absolute inset-0 bg-gradient-to-r from-primary/20 to-primary/10 rounded-2xl blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+              <div class="relative">
+                <Search class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-text-muted group-hover:text-primary transition-colors" />
+                <input
+                  v-model="search"
+                  type="text"
+                  placeholder="Search by name, location, or type..."
+                  class="w-full pl-12 pr-4 py-3.5 rounded-2xl bg-surface border-2 border-border hover:border-primary/40 focus:border-primary focus:outline-none text-text placeholder:text-text-muted transition-all duration-300 font-medium"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- Status Filter -->
+          <div class="flex items-center gap-2 p-1 rounded-xl bg-surface border border-border">
+            <button
+              v-for="status in [
+                { key: 'all', label: 'All', icon: Activity },
+                { key: 'online', label: 'Online', icon: Wifi },
+                { key: 'offline', label: 'Offline', icon: WifiOff }
+              ]"
+              :key="status.key"
+              @click="filterStatus = status.key as any"
+              :class="[
+                'flex items-center gap-2 px-4 py-2.5 rounded-lg transition-all duration-200 font-medium text-sm',
+                filterStatus === status.key
+                  ? 'bg-primary text-white shadow-lg shadow-primary/25'
+                  : 'text-text-secondary hover:text-text hover:bg-surface-hover'
+              ]"
+            >
+              <component :is="status.icon" :size="16" />
+              {{ status.label }}
+            </button>
+          </div>
+
+          <!-- Sort -->
+          <select
+            v-model="sortBy"
+            class="px-4 py-3 rounded-xl bg-surface border border-border hover:border-primary/40 focus:border-primary focus:outline-none text-text font-medium transition-all"
+          >
+            <option value="name">Sort by Name</option>
+            <option value="status">Sort by Status</option>
+            <option value="lastSeen">Sort by Last Seen</option>
+          </select>
+
+          <!-- View Toggle -->
+          <div class="flex items-center gap-2 p-1 rounded-xl bg-surface border border-border">
+            <button
+              @click="viewMode = 'grid'"
+              :class="[
+                'p-2.5 rounded-lg transition-all duration-200',
+                viewMode === 'grid'
+                  ? 'bg-primary text-white shadow-md'
+                  : 'text-text-secondary hover:text-text hover:bg-surface-hover'
+              ]"
+            >
+              <Grid3x3 :size="18" />
+            </button>
+            <button
+              @click="viewMode = 'list'"
+              :class="[
+                'p-2.5 rounded-lg transition-all duration-200',
+                viewMode === 'list'
+                  ? 'bg-primary text-white shadow-md'
+                  : 'text-text-secondary hover:text-text hover:bg-surface-hover'
+              ]"
+            >
+              <List :size="18" />
+            </button>
+          </div>
+        </div>
+
+        <!-- Bulk Actions Bar (shows when devices selected) -->
+        <div 
+          v-if="selectedDevices.length > 0"
+          class="flex items-center justify-between p-4 rounded-2xl bg-gradient-to-r from-primary/10 to-primary/5 border border-primary/20 backdrop-blur-sm"
+        >
+          <div class="flex items-center gap-3">
+            <div class="flex items-center gap-2">
+              <input 
+                type="checkbox" 
+                :checked="selectedDevices.length === filtered.length"
+                @change="selectAll"
+                class="w-5 h-5 rounded border-2 border-primary text-primary focus:ring-primary"
+              />
+              <span class="text-sm font-semibold text-text">
+                {{ selectedDevices.length }} selected
+              </span>
+            </div>
+          </div>
+          
+          <div class="flex items-center gap-2">
+            <button
+              @click="bulkAction('restart')"
+              class="flex items-center gap-2 px-4 py-2 rounded-lg bg-surface hover:bg-surface-hover border border-border transition-all text-sm font-medium"
+            >
+              <Power :size="16} />
+              Restart
+            </button>
+            <button
+              @click="bulkAction('archive')"
+              class="flex items-center gap-2 px-4 py-2 rounded-lg bg-surface hover:bg-surface-hover border border-border transition-all text-sm font-medium"
+            >
+              <Archive :size="16" />
+              Archive
+            </button>
+            <button
+              @click="selectedDevices = []"
+              class="px-4 py-2 rounded-lg bg-surface hover:bg-surface-hover border border-border transition-all text-sm font-medium"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Loading State -->
+      <div v-if="deviceStore.isLoading" class="flex flex-col items-center justify-center py-24">
+        <div class="relative">
+          <div class="absolute inset-0 bg-primary/20 blur-2xl animate-pulse" />
+          <AppLoader size="lg" class="relative text-primary" />
+        </div>
+        <p class="mt-6 text-text-secondary font-medium">Loading your devices...</p>
+      </div>
+
+      <!-- Device Grid/List -->
+      <template v-else-if="filtered.length">
+        <!-- Grid View -->
+        <div
+          v-if="viewMode === 'grid'"
+          class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6"
+        >
+          <div
+            v-for="device in filtered"
+            :key="device.id"
+            class="relative"
+          >
+            <!-- Selection checkbox overlay -->
+            <div 
+              v-if="selectedDevices.length > 0 || true"
+              class="absolute top-4 left-4 z-10"
+            >
+              <input 
+                type="checkbox"
+                :checked="selectedDevices.includes(device.id)"
+                @change="toggleDeviceSelection(device.id)"
+                class="w-5 h-5 rounded border-2 border-white/50 bg-surface/80 backdrop-blur-sm text-primary focus:ring-primary shadow-lg"
+              />
+            </div>
+            
+            <DynamicDeviceCard :device="device" />
+          </div>
+        </div>
+
+        <!-- List View -->
+        <div v-else class="space-y-3">
+          <div
+            v-for="device in filtered"
+            :key="device.id"
+            class="group relative overflow-hidden rounded-2xl bg-gradient-to-r from-surface to-surface/80 border border-border hover:border-primary/40 transition-all duration-300 hover:shadow-xl"
+          >
+            <RouterLink :to="`/devices/${device.id}`" class="block p-6">
+              <div class="flex items-center gap-6">
+                <!-- Checkbox -->
+                <input 
+                  type="checkbox"
+                  :checked="selectedDevices.includes(device.id)"
+                  @change.prevent="toggleDeviceSelection(device.id)"
+                  @click.stop
+                  class="w-5 h-5 rounded border-2 border-border text-primary focus:ring-primary"
+                />
+
+                <!-- Status indicator -->
+                <div class="relative">
+                  <div 
+                    v-if="device.status === 'ONLINE'"
+                    class="absolute -inset-1 bg-green-500/30 blur-lg animate-pulse"
+                  />
+                  <div
+                    class="relative w-16 h-16 rounded-xl flex items-center justify-center border-2"
+                    :class="[
+                      device.status === 'ONLINE'
+                        ? 'bg-green-500/10 border-green-500/30'
+                        : 'bg-gray-500/10 border-gray-500/20'
+                    ]"
+                  >
+                    <Activity 
+                      :size="28" 
+                      :class="[
+                        device.status === 'ONLINE' ? 'text-green-500' : 'text-gray-500'
+                      ]"
+                    />
+                  </div>
+                </div>
+
+                <!-- Device info -->
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-3 mb-1">
+                    <h3 class="text-lg font-bold text-text truncate group-hover:text-primary transition-colors">
+                      {{ device.name }}
+                    </h3>
+                    <Star :size="16" class="text-yellow-500 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer" />
+                  </div>
+                  <p class="text-sm text-text-secondary">
+                    {{ device.location || 'No location' }} · {{ device.type || 'Generic' }}
+                  </p>
+                </div>
+
+                <!-- Quick stats -->
+                <div class="hidden lg:flex items-center gap-6">
+                  <div class="text-center">
+                    <p class="text-xs text-text-muted mb-1">Sensors</p>
+                    <p class="text-lg font-bold text-text">{{ device.sensorData?.length || 0 }}</p>
+                  </div>
+                  <div class="text-center">
+                    <p class="text-xs text-text-muted mb-1">Uptime</p>
+                    <p class="text-lg font-bold text-green-500">99%</p>
+                  </div>
+                </div>
+
+                <!-- Status badge -->
+                <div
+                  class="px-4 py-2 rounded-full text-sm font-semibold border"
+                  :class="[
+                    device.status === 'ONLINE'
+                      ? 'bg-green-500/10 border-green-500/30 text-green-600 dark:text-green-400'
+                      : 'bg-gray-500/10 border-gray-500/20 text-gray-600 dark:text-gray-400'
+                  ]"
+                >
+                  {{ device.status }}
+                </div>
+
+                <!-- Quick actions -->
+                <div class="flex items-center gap-2">
+                  <button
+                    @click.prevent.stop
+                    class="p-2 rounded-lg bg-surface-hover hover:bg-primary/10 transition-all"
+                    title="Quick settings"
+                  >
+                    <Settings :size="18" class="text-text-secondary hover:text-primary" />
+                  </button>
+                </div>
+              </div>
+            </RouterLink>
+          </div>
+        </div>
+      </template>
+
+      <!-- Empty Search -->
+      <div v-else-if="search && deviceStore.devices.length" class="text-center py-20">
+        <div class="relative inline-block">
+          <div class="absolute inset-0 bg-primary/10 blur-2xl" />
+          <div class="relative w-20 h-20 rounded-2xl bg-surface border-2 border-dashed border-border flex items-center justify-center mx-auto mb-6">
+            <Search class="w-10 h-10 text-text-muted" />
+          </div>
+        </div>
+        <h3 class="text-xl font-bold text-text mb-2">No devices found</h3>
+        <p class="text-text-secondary mb-6">
+          No devices match "<span class="font-semibold text-text">{{ search }}</span>"
+        </p>
+        <button
+          @click="search = ''"
+          class="px-6 py-2.5 rounded-xl bg-surface hover:bg-surface-hover border border-border hover:border-primary/40 text-text font-medium transition-all"
+        >
+          Clear search
+        </button>
+      </div>
+
+      <!-- Empty State -->
+      <div v-else class="text-center py-20">
+        <div class="relative inline-block mb-8">
+          <div class="absolute -top-4 -right-4 w-8 h-8 rounded-full bg-primary/20 animate-pulse" />
+          <div class="absolute -bottom-2 -left-2 w-6 h-6 rounded-full bg-primary/10 animate-pulse" style="animation-delay: 700ms;" />
+          
+          <div class="relative w-24 h-24 rounded-3xl bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center border-2 border-primary/20">
+            <Activity class="w-12 h-12 text-primary" />
+          </div>
+        </div>
+        
+        <h3 class="text-2xl font-bold text-text mb-3">No devices yet</h3>
+        <p class="text-text-secondary max-w-md mx-auto mb-8">
+          Start monitoring your IoT devices by connecting your first ESP32 device to the platform
+        </p>
+        
+        <RouterLink to="/devices/add">
+          <button class="group relative overflow-hidden px-8 py-4 rounded-xl bg-gradient-to-r from-primary to-primary/90 text-white font-semibold shadow-xl shadow-primary/25 hover:shadow-2xl hover:shadow-primary/40 transition-all duration-300 hover:scale-105">
+            <div class="absolute inset-0 bg-gradient-to-r from-white/0 via-white/20 to-white/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700" />
+            <span class="relative flex items-center gap-3">
+              <Sparkles :size="20" />
+              Add Your First Device
+            </span>
+          </button>
+        </RouterLink>
+
+        <!-- Features hint -->
+        <div class="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6 max-w-3xl mx-auto">
+          <div class="p-6 rounded-xl bg-surface border border-border hover:border-primary/30 transition-all group">
+            <div class="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+              <Activity :size="20" class="text-primary" />
+            </div>
+            <h4 class="font-semibold text-text mb-2">Real-time Monitoring</h4>
+            <p class="text-sm text-text-secondary">Track sensor data with live updates and instant notifications</p>
+          </div>
+          <div class="p-6 rounded-xl bg-surface border border-border hover:border-primary/30 transition-all group">
+            <div class="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+              <BarChart3 :size="20" class="text-primary" />
+            </div>
+            <h4 class="font-semibold text-text mb-2">Advanced Analytics</h4>
+            <p class="text-sm text-text-secondary">Visualize trends with interactive charts and health scores</p>
+          </div>
+          <div class="p-6 rounded-xl bg-surface border border-border hover:border-primary/30 transition-all group">
+            <div class="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+              <Zap :size="20" class="text-primary" />
+            </div>
+            <h4 class="font-semibold text-text mb-2">Smart Controls</h4>
+            <p class="text-sm text-text-secondary">Bulk operations and quick actions for efficient management</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</template>

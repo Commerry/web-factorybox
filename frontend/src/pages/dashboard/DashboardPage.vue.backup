@@ -1,0 +1,116 @@
+<script setup lang="ts">
+import { onMounted, computed } from 'vue'
+import { RouterLink } from 'vue-router'
+import { Cpu, Wifi, WifiOff, Plus, RefreshCw } from 'lucide-vue-next'
+import DashboardLayout from '@/layouts/DashboardLayout.vue'
+import { useDeviceStore } from '@/stores/device.store'
+import { useAuthStore } from '@/stores/auth.store'
+import StatsCard from '@/components/dashboard/StatsCard.vue'
+import DynamicDeviceCard from '@/components/dashboard/DynamicDeviceCard.vue'
+import AppLoader from '@/components/common/AppLoader.vue'
+import AppButton from '@/components/common/AppButton.vue'
+
+defineOptions({ layout: DashboardLayout })
+
+const deviceStore = useDeviceStore()
+const authStore = useAuthStore()
+
+onMounted(() => deviceStore.fetchDevices())
+
+const devices = computed(() => deviceStore.devices)
+const isLoading = computed(() => deviceStore.isLoading)
+</script>
+
+<template>
+  <div class="space-y-6">
+    <!-- Header -->
+    <div class="flex items-center justify-between gap-4">
+      <div>
+        <h1 class="text-xl font-bold text-text">Dashboard</h1>
+        <p class="text-sm text-text-secondary mt-0.5">
+          Welcome back, {{ authStore.user?.name }}
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <AppButton
+          variant="ghost"
+          size="sm"
+          :loading="isLoading"
+          @click="deviceStore.fetchDevices()"
+        >
+          <RefreshCw :size="15" />
+          Refresh
+        </AppButton>
+        <RouterLink to="/devices/add">
+          <AppButton size="sm">
+            <Plus :size="15" />
+            Add Device
+          </AppButton>
+        </RouterLink>
+      </div>
+    </div>
+
+    <!-- Stats row -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <StatsCard
+        title="Total Devices"
+        :value="deviceStore.totalDevices"
+        :icon="Cpu"
+        variant="default"
+      />
+      <StatsCard
+        title="Online"
+        :value="deviceStore.onlineCount"
+        :icon="Wifi"
+        variant="success"
+        :subtitle="`${deviceStore.totalDevices ? Math.round((deviceStore.onlineCount / deviceStore.totalDevices) * 100) : 0}% active`"
+      />
+      <StatsCard
+        title="Offline"
+        :value="deviceStore.offlineCount"
+        :icon="WifiOff"
+        variant="warning"
+      />
+      <StatsCard
+        title="License"
+        :value="authStore.user?.license?.plan ?? 'FREE'"
+        variant="primary"
+        :subtitle="`${authStore.user?._count?.devices ?? 0} / ${authStore.user?.license?.deviceLimit ?? 1} devices`"
+      />
+    </div>
+
+    <!-- Devices grid -->
+    <div>
+      <h2 class="text-sm font-semibold text-text-secondary uppercase tracking-wide mb-4">
+        Your Devices
+      </h2>
+
+      <div v-if="isLoading" class="flex justify-center py-16">
+        <AppLoader size="lg" class="text-primary" />
+      </div>
+
+      <div
+        v-else-if="devices.length"
+        class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-5"
+      >
+        <DynamicDeviceCard v-for="device in devices" :key="device.id" :device="device" />
+      </div>
+
+      <div v-else class="text-center py-16 border border-dashed border-default rounded-xl">
+        <div class="w-14 h-14 rounded-2xl bg-surface-hover flex items-center justify-center mx-auto mb-4">
+          <Cpu :size="24" class="text-text-muted" />
+        </div>
+        <h3 class="text-base font-semibold text-text mb-1">No devices yet</h3>
+        <p class="text-sm text-text-secondary mb-5">
+          Add your first ESP32 device to start monitoring
+        </p>
+        <RouterLink to="/devices/add">
+          <AppButton size="sm">
+            <Plus :size="15" />
+            Add your first device
+          </AppButton>
+        </RouterLink>
+      </div>
+    </div>
+  </div>
+</template>

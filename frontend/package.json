@@ -1,0 +1,38 @@
+{
+  "name": "factorybox-frontend",
+  "version": "1.0.0",
+  "description": "FactoryBox IoT Monitoring Platform - Frontend",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc && vite build",
+    "preview": "vite preview",
+    "type-check": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@vueuse/core": "^10.9.0",
+    "apexcharts": "^3.54.0",
+    "axios": "^1.6.7",
+    "chart.js": "^4.5.1",
+    "date-fns": "^3.3.1",
+    "lodash-es": "^4.17.21",
+    "lucide-vue-next": "^0.344.0",
+    "pinia": "^2.1.7",
+    "socket.io-client": "^4.7.4",
+    "vue": "^3.4.21",
+    "vue-router": "^4.3.0",
+    "vue3-apexcharts": "1.4.4"
+  },
+  "devDependencies": {
+    "@tailwindcss/forms": "^0.5.7",
+    "@types/lodash-es": "^4.17.12",
+    "@types/node": "^20.11.19",
+    "@vitejs/plugin-vue": "^5.0.4",
+    "autoprefixer": "^10.4.18",
+    "postcss": "^8.4.35",
+    "tailwindcss": "^3.4.1",
+    "typescript": "^5.3.3",
+    "vite": "^5.1.4",
+    "vue-tsc": "^2.0.6"
+  }
+}

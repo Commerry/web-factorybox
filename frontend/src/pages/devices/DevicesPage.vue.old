@@ -1,0 +1,298 @@
+<script setup lang="ts">
+import { onMounted, computed } from 'vue'
+import { RouterLink } from 'vue-router'
+import { Plus, Cpu, Search, Filter, Grid3x3, List, Sparkles } from 'lucide-vue-next'
+import { ref } from 'vue'
+import DashboardLayout from '@/layouts/DashboardLayout.vue'
+import { useDeviceStore } from '@/stores/device.store'
+import DynamicDeviceCard from '@/components/dashboard/DynamicDeviceCard.vue'
+import AppButton from '@/components/common/AppButton.vue'
+import AppLoader from '@/components/common/AppLoader.vue'
+
+defineOptions({ layout: DashboardLayout })
+
+const deviceStore = useDeviceStore()
+const search = ref('')
+const viewMode = ref<'grid' | 'list'>('grid')
+
+onMounted(() => deviceStore.fetchDevices())
+
+const filtered = computed(() => {
+  if (!search.value) return deviceStore.devices
+  const q = search.value.toLowerCase()
+  return deviceStore.devices.filter(
+    (d) =>
+      d.name.toLowerCase().includes(q) ||
+      d.location?.toLowerCase().includes(q) ||
+      d.type.toLowerCase().includes(q)
+  )
+})
+
+const onlineDevices = computed(() => filtered.value.filter(d => d.status === 'ONLINE'))
+const offlineDevices = computed(() => filtered.value.filter(d => d.status !== 'ONLINE'))
+</script>
+
+<template>
+  <div class="min-h-screen bg-gradient-to-br from-bg via-bg to-bg/95">
+    <div class="p-4 md:p-6 lg:p-8 max-w-[2000px] mx-auto space-y-8">
+      
+      <!-- Premium Header -->
+      <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary/10 via-primary/5 to-transparent border border-primary/20 backdrop-blur-xl">
+        <!-- Animated background pattern -->
+        <div class="absolute inset-0 opacity-30">
+          <div class="absolute inset-0 bg-gradient-to-r from-primary/20 via-transparent to-primary/20 animate-pulse" />
+        </div>
+        
+        <div class="relative p-6 md:p-8 lg:p-10">
+          <div class="flex items-start justify-between gap-6 flex-wrap">
+            <!-- Title section -->
+            <div class="space-y-3">
+              <div class="flex items-center gap-3">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center shadow-lg shadow-primary/25">
+                  <Cpu class="w-6 h-6 text-white" />
+                </div>
+                <div>
+                  <h1 class="text-2xl md:text-3xl font-bold text-text">My Devices</h1>
+                  <p class="text-sm text-text-secondary flex items-center gap-2 mt-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+                    {{ deviceStore.totalDevices }} device{{ deviceStore.totalDevices !== 1 ? 's' : '' }} connected
+                  </p>
+                </div>
+              </div>
+              
+              <!-- Quick stats -->
+              <div class="flex items-center gap-4 text-sm">
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-green-500/10 border border-green-500/20">
+                  <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+                  <span class="font-semibold text-green-600 dark:text-green-400">
+                    {{ onlineDevices.length }} Online
+                  </span>
+                </div>
+                <div v-if="offlineDevices.length" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-gray-500/10 border border-gray-500/20">
+                  <div class="w-2 h-2 rounded-full bg-gray-500" />
+                  <span class="font-semibold text-gray-600 dark:text-gray-400">
+                    {{ offlineDevices.length }} Offline
+                  </span>
+                </div>
+              </div>
+            </div>
+            
+            <!-- Actions -->
+            <div class="flex items-center gap-3">
+              <RouterLink to="/devices/add">
+                <button class="group relative overflow-hidden px-6 py-3 rounded-xl bg-gradient-to-r from-primary to-primary/90 text-white font-semibold shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/40 transition-all duration-300 hover:scale-105">
+                  <div class="absolute inset-0 bg-gradient-to-r from-white/0 via-white/20 to-white/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700" />
+                  <span class="relative flex items-center gap-2">
+                    <Plus :size="18" />
+                    Add Device
+                  </span>
+                </button>
+              </RouterLink>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Search & Filters Bar -->
+      <div class="flex items-center gap-4 flex-wrap">
+        <!-- Premium Search -->
+        <div class="flex-1 min-w-[280px] max-w-xl relative">
+          <div class="relative group">
+            <div class="absolute inset-0 bg-gradient-to-r from-primary/20 to-primary/10 rounded-2xl blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+            <div class="relative">
+              <Search class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-text-muted group-hover:text-primary transition-colors" />
+              <input
+                v-model="search"
+                type="text"
+                placeholder="Search devices by name, location, or type..."
+                class="w-full pl-12 pr-4 py-3.5 rounded-2xl bg-surface border-2 border-border hover:border-primary/40 focus:border-primary focus:outline-none text-text placeholder:text-text-muted transition-all duration-300 font-medium"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- View mode toggle -->
+        <div class="flex items-center gap-2 p-1 rounded-xl bg-surface border border-border">
+          <button
+            @click="viewMode = 'grid'"
+            :class="[
+              'p-2.5 rounded-lg transition-all duration-200',
+              viewMode === 'grid'
+                ? 'bg-primary text-white shadow-md'
+                : 'text-text-secondary hover:text-text hover:bg-surface-hover'
+            ]"
+          >
+            <Grid3x3 :size="18" />
+          </button>
+          <button
+            @click="viewMode = 'list'"
+            :class="[
+              'p-2.5 rounded-lg transition-all duration-200',
+              viewMode === 'list'
+                ? 'bg-primary text-white shadow-md'
+                : 'text-text-secondary hover:text-text hover:bg-surface-hover'
+            ]"
+          >
+            <List :size="18" />
+          </button>
+        </div>
+      </div>
+
+      <!-- Loading State -->
+      <div v-if="deviceStore.isLoading" class="flex flex-col items-center justify-center py-24">
+        <div class="relative">
+          <div class="absolute inset-0 bg-primary/20 blur-2xl animate-pulse" />
+          <AppLoader size="lg" class="relative text-primary" />
+        </div>
+        <p class="mt-6 text-text-secondary font-medium">Loading your devices...</p>
+      </div>
+
+      <!-- Device Grid/List -->
+      <template v-else-if="filtered.length">
+        <!-- Grid View -->
+        <div
+          v-if="viewMode === 'grid'"
+          class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6"
+        >
+          <DynamicDeviceCard 
+            v-for="device in filtered" 
+            :key="device.id" 
+            :device="device"
+          />
+        </div>
+
+        <!-- List View -->
+        <div v-else class="space-y-3">
+          <div
+            v-for="device in filtered"
+            :key="device.id"
+            class="group relative overflow-hidden rounded-2xl bg-gradient-to-r from-surface to-surface/80 border border-border hover:border-primary/40 transition-all duration-300 hover:shadow-xl"
+          >
+            <RouterLink :to="`/devices/${device.id}`" class="block p-6">
+              <div class="flex items-center gap-6">
+                <!-- Status indicator -->
+                <div class="relative">
+                  <div 
+                    v-if="device.status === 'ONLINE'"
+                    class="absolute -inset-1 bg-green-500/30 blur-lg animate-pulse"
+                  />
+                  <div
+                    class="relative w-16 h-16 rounded-xl flex items-center justify-center border-2"
+                    :class="[
+                      device.status === 'ONLINE'
+                        ? 'bg-green-500/10 border-green-500/30'
+                        : 'bg-gray-500/10 border-gray-500/20'
+                    ]"
+                  >
+                    <Cpu 
+                      :size="28" 
+                      :class="[
+                        device.status === 'ONLINE' ? 'text-green-500' : 'text-gray-500'
+                      ]"
+                    />
+                  </div>
+                </div>
+
+                <!-- Device info -->
+                <div class="flex-1 min-w-0">
+                  <h3 class="text-lg font-bold text-text truncate group-hover:text-primary transition-colors">
+                    {{ device.name }}
+                  </h3>
+                  <p class="text-sm text-text-secondary mt-1">
+                    {{ device.location || 'No location' }} · {{ device.type || 'Generic' }}
+                  </p>
+                </div>
+
+                <!-- Status badge -->
+                <div
+                  class="px-4 py-2 rounded-full text-sm font-semibold border"
+                  :class="[
+                    device.status === 'ONLINE'
+                      ? 'bg-green-500/10 border-green-500/30 text-green-600 dark:text-green-400'
+                      : 'bg-gray-500/10 border-gray-500/20 text-gray-600 dark:text-gray-400'
+                  ]"
+                >
+                  {{ device.status }}
+                </div>
+              </div>
+            </RouterLink>
+          </div>
+        </div>
+      </template>
+
+      <!-- Empty Search -->
+      <div v-else-if="search && deviceStore.devices.length" class="text-center py-20">
+        <div class="relative inline-block">
+          <div class="absolute inset-0 bg-primary/10 blur-2xl" />
+          <div class="relative w-20 h-20 rounded-2xl bg-surface border-2 border-dashed border-border flex items-center justify-center mx-auto mb-6">
+            <Search class="w-10 h-10 text-text-muted" />
+          </div>
+        </div>
+        <h3 class="text-xl font-bold text-text mb-2">No devices found</h3>
+        <p class="text-text-secondary">
+          No devices match "<span class="font-semibold text-text">{{ search }}</span>"
+        </p>
+        <button
+          @click="search = ''"
+          class="mt-6 px-6 py-2.5 rounded-xl bg-surface hover:bg-surface-hover border border-border hover:border-primary/40 text-text font-medium transition-all"
+        >
+          Clear search
+        </button>
+      </div>
+
+      <!-- Empty State -->
+      <div v-else class="text-center py-20">
+        <div class="relative inline-block mb-8">
+          <!-- Floating decoration -->
+          <div class="absolute -top-4 -right-4 w-8 h-8 rounded-full bg-primary/20 animate-pulse" />
+          <div class="absolute -bottom-2 -left-2 w-6 h-6 rounded-full bg-primary/10 animate-pulse delay-700" />
+          
+          <div class="relative w-24 h-24 rounded-3xl bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center border-2 border-primary/20">
+            <Cpu class="w-12 h-12 text-primary" />
+          </div>
+        </div>
+        
+        <h3 class="text-2xl font-bold text-text mb-3">No devices yet</h3>
+        <p class="text-text-secondary max-w-md mx-auto mb-8">
+          Start monitoring your IoT devices by connecting your first ESP32 device to the platform
+        </p>
+        
+        <RouterLink to="/devices/add">
+          <button class="group relative overflow-hidden px-8 py-4 rounded-xl bg-gradient-to-r from-primary to-primary/90 text-white font-semibold shadow-xl shadow-primary/25 hover:shadow-2xl hover:shadow-primary/40 transition-all duration-300 hover:scale-105">
+            <div class="absolute inset-0 bg-gradient-to-r from-white/0 via-white/20 to-white/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700" />
+            <span class="relative flex items-center gap-3">
+              <Sparkles :size="20" />
+              Add Your First Device
+            </span>
+          </button>
+        </RouterLink>
+
+        <!-- Features hint -->
+        <div class="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6 max-w-3xl mx-auto">
+          <div class="p-6 rounded-xl bg-surface border border-border">
+            <div class="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center mb-3">
+              <span class="text-xl">📊</span>
+            </div>
+            <h4 class="font-semibold text-text mb-2">Real-time Monitoring</h4>
+            <p class="text-sm text-text-secondary">Track sensor data with live updates</p>
+          </div>
+          <div class="p-6 rounded-xl bg-surface border border-border">
+            <div class="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center mb-3">
+              <span class="text-xl">📈</span>
+            </div>
+            <h4 class="font-semibold text-text mb-2">Historical Data</h4>
+            <p class="text-sm text-text-secondary">View and analyze past readings</p>
+          </div>
+          <div class="p-6 rounded-xl bg-surface border border-border">
+            <div class="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center mb-3">
+              <span class="text-xl">⚡</span>
+            </div>
+            <h4 class="font-semibold text-text mb-2">Smart Alerts</h4>
+            <p class="text-sm text-text-secondary">Get notified of important events</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</template>
